@@ -15,6 +15,7 @@ class PlanifyActivity {
     required this.priority,
     required this.reminderEnabled,
     required this.reminderMinutesBefore,
+    this.isCompleted = false,
   });
 
   factory PlanifyActivity.fromJson(Object? json) {
@@ -32,6 +33,7 @@ class PlanifyActivity {
       priority: _optionalString(json, 'prioridad'),
       reminderEnabled: _optionalBool(json, 'recordatorioHabilitado'),
       reminderMinutesBefore: _optionalInt(json, 'recordatorioMinutosAntes'),
+      isCompleted: _optionalBool(json, 'completada') ?? false,
     );
   }
 
@@ -44,6 +46,7 @@ class PlanifyActivity {
   final String? priority;
   final bool? reminderEnabled;
   final int? reminderMinutesBefore;
+  final bool isCompleted;
 
   DateTime get startsAt {
     final dateParts = date.split('T').first.split('-').map(int.parse).toList();
@@ -240,6 +243,54 @@ class ActivitiesApi {
       ),
     );
     _ensureSuccess(response, action: 'eliminar la actividad');
+  }
+
+  Future<PlanifyActivity> setActivityCompleted({
+    required int id,
+    required String accessToken,
+    required bool completed,
+  }) async {
+    final response = await _send(
+      () => _client.patch(
+        Uri.parse(_baseUrl).resolve('/activities/$id'),
+        headers: _headers(accessToken),
+        body: jsonEncode({'completada': completed}),
+      ),
+    );
+    _ensureSuccess(response, action: 'actualizar el estado de la actividad');
+
+    try {
+      return PlanifyActivity.fromJson(jsonDecode(response.body));
+    } on FormatException catch (error) {
+      throw ActivitiesApiException(error.message);
+    }
+  }
+
+  Future<PlanifyActivity> setActivityReminderEnabled({
+    required int id,
+    required String accessToken,
+    required bool enabled,
+    required int minutesBefore,
+  }) async {
+    final payload = <String, Object>{'recordatorioHabilitado': enabled};
+    if (enabled) {
+      payload['recordatorioMinutosAntes'] = minutesBefore;
+    }
+
+    final response = await _send(
+      () => _client.patch(
+        Uri.parse(_baseUrl).resolve('/activities/$id'),
+        headers: _headers(accessToken),
+        body: jsonEncode(payload),
+      ),
+    );
+    _ensureSuccess(response, action: 'actualizar el recordatorio');
+
+    try {
+      return PlanifyActivity.fromJson(jsonDecode(response.body));
+    } on FormatException catch (error) {
+      throw ActivitiesApiException(error.message);
+    }
   }
 
   Future<http.Response> _send(Future<http.Response> Function() request) async {

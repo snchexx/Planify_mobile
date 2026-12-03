@@ -67,6 +67,7 @@ flutter:
     - assets/iconoapp.png
     - assets/principal.png
     - assets/assistant_help.png
+    - assets/all_activities_header.png
 
   # To add assets to your application, add an assets section, like this:
   # assets:

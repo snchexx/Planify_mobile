@@ -5,6 +5,7 @@ import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:planify_mobile/activity_creation_screen.dart';
+import 'package:planify_mobile/all_activities_screen.dart';
 import 'package:planify_mobile/services/activities_api.dart';
 import 'package:planify_mobile/services/auth_api.dart';
 import 'package:planify_mobile/services/notifications_api.dart';
@@ -212,7 +213,10 @@ class _HomeScreenState extends State<HomeScreen> {
       final now = DateTime.now();
       final upcomingActivities =
           allActivities
-              .where((activity) => activity.startsAt.isAfter(now))
+              .where(
+                (activity) =>
+                    !activity.isCompleted && activity.startsAt.isAfter(now),
+              )
               .toList()
             ..sort((first, second) {
               final firstNotification = first.notificationAt.isBefore(now)
@@ -253,6 +257,20 @@ class _HomeScreenState extends State<HomeScreen> {
       ),
     );
     if (created == true) {
+      await _loadActivities();
+    }
+  }
+
+  Future<void> _openAllActivities() async {
+    await Navigator.of(context).push<void>(
+      MaterialPageRoute<void>(
+        builder: (_) => AllActivitiesScreen(
+          session: widget.session,
+          activitiesApi: _activitiesApi,
+        ),
+      ),
+    );
+    if (mounted) {
       await _loadActivities();
     }
   }
@@ -357,6 +375,11 @@ class _HomeScreenState extends State<HomeScreen> {
             NavigationBar(
               height: 66,
               selectedIndex: 0,
+              onDestinationSelected: (index) {
+                if (index == 1) {
+                  unawaited(_openAllActivities());
+                }
+              },
               labelBehavior: NavigationDestinationLabelBehavior.alwaysShow,
               destinations: const [
                 NavigationDestination(
@@ -533,26 +556,31 @@ class _HomeScreenState extends State<HomeScreen> {
               ),
             ),
             const SizedBox(width: 6),
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-              decoration: BoxDecoration(
-                color: const Color(0xFF83ECAF),
+            Material(
+              color: const Color(0xFF83ECAF),
+              borderRadius: BorderRadius.circular(18),
+              child: InkWell(
+                key: const Key('view-all-activities-summary'),
+                onTap: () => unawaited(_openAllActivities()),
                 borderRadius: BorderRadius.circular(18),
-              ),
-              child: const Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Text(
-                    'Ver todas',
-                    style: TextStyle(
-                      color: Color(0xFF005B31),
-                      fontWeight: FontWeight.w600,
-                      fontSize: 10,
-                    ),
+                child: const Padding(
+                  padding: EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(
+                        'Ver todas',
+                        style: TextStyle(
+                          color: Color(0xFF005B31),
+                          fontWeight: FontWeight.w600,
+                          fontSize: 10,
+                        ),
+                      ),
+                      SizedBox(width: 3),
+                      Icon(Icons.chevron_right_rounded, size: 16),
+                    ],
                   ),
-                  SizedBox(width: 3),
-                  Icon(Icons.chevron_right_rounded, size: 16),
-                ],
+                ),
               ),
             ),
           ],
@@ -604,15 +632,17 @@ class _HomeScreenState extends State<HomeScreen> {
                 'Próximas actividades',
                 style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
               ),
-              const Row(
-                children: [
-                  Text('Ver todas', style: TextStyle(color: Color(0xFF18A84F))),
-                  Icon(
-                    Icons.chevron_right_rounded,
-                    size: 19,
-                    color: Color(0xFF18A84F),
-                  ),
-                ],
+              TextButton.icon(
+                key: const Key('view-all-activities-list'),
+                onPressed: () => unawaited(_openAllActivities()),
+                style: TextButton.styleFrom(
+                  foregroundColor: const Color(0xFF18A84F),
+                  padding: EdgeInsets.zero,
+                  visualDensity: VisualDensity.compact,
+                ),
+                iconAlignment: IconAlignment.end,
+                icon: const Icon(Icons.chevron_right_rounded, size: 19),
+                label: const Text('Ver todas'),
               ),
             ],
           ),

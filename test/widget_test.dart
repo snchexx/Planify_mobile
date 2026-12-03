@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:planify_mobile/all_activities_screen.dart';
 import 'package:planify_mobile/home_screen.dart';
 import 'package:planify_mobile/main.dart';
 import 'package:planify_mobile/services/activities_api.dart';
@@ -305,6 +306,82 @@ void main() {
     expect(find.byKey(const Key('custom-category-field')), findsOneWidget);
   });
 
+  testWidgets('opens the complete activity list from the home screen', (
+    tester,
+  ) async {
+    final activity = _activityResponse(id: 19, title: 'Reunión de equipo');
+    final activitiesApi = ActivitiesApi(
+      client: MockClient(
+        (_) async => http.Response(jsonEncode([activity]), 200),
+      ),
+      baseUrl: 'http://test.local:8000',
+    );
+    addTearDown(activitiesApi.close);
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: HomeScreen(
+          session: const AuthSession(accessToken: 'test-token'),
+          activitiesApi: activitiesApi,
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final viewAll = find.byKey(const Key('view-all-activities-summary'));
+    await tester.ensureVisible(viewAll);
+    await tester.tap(viewAll);
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(const Key('all-activities-title')), findsOneWidget);
+    expect(find.text('Reunión de equipo'), findsOneWidget);
+    expect(find.byKey(const Key('all-activity-card-19')), findsOneWidget);
+    expect(find.byKey(const Key('back-from-all-activities')), findsOneWidget);
+  });
+
+  testWidgets('marks an activity completed from the complete list', (
+    tester,
+  ) async {
+    var completed = false;
+    final activity = _activityResponse(id: 20, title: 'Entregar informe');
+    final activitiesApi = ActivitiesApi(
+      client: MockClient((request) async {
+        if (request.method == 'GET') {
+          return http.Response(
+            jsonEncode([
+              {...activity, 'completada': completed},
+            ]),
+            200,
+          );
+        }
+        expect(request.method, 'PATCH');
+        expect(request.url, Uri.parse('http://test.local:8000/activities/20'));
+        final payload = jsonDecode(request.body) as Map<String, dynamic>;
+        completed = payload['completada'] as bool;
+        return http.Response(
+          jsonEncode({...activity, 'completada': completed}),
+          200,
+        );
+      }),
+      baseUrl: 'http://test.local:8000',
+    );
+    addTearDown(activitiesApi.close);
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: AllActivitiesScreen(
+          session: const AuthSession(accessToken: 'test-token'),
+          activitiesApi: activitiesApi,
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('complete-activity-20')));
+    await tester.pumpAndSettle();
+
+    expect(completed, isTrue);
+    expect(find.text('Reabrir'), findsOneWidget);
+  });
+
   testWidgets('home sorts upcoming activities by next notification time', (
     tester,
   ) async {
@@ -506,5 +583,6 @@ Map<String, Object?> _activityResponse({
   'prioridad': 'Media',
   'recordatorioHabilitado': true,
   'recordatorioMinutosAntes': 15,
+  'completada': false,
   'idUsuario': 1,
 };
