@@ -10,10 +10,12 @@ class AllActivitiesScreen extends StatefulWidget {
     super.key,
     required this.session,
     required this.activitiesApi,
+    this.initialActivities = const [],
   });
 
   final AuthSession session;
   final ActivitiesApi activitiesApi;
+  final List<PlanifyActivity> initialActivities;
 
   @override
   State<AllActivitiesScreen> createState() => _AllActivitiesScreenState();
@@ -44,6 +46,7 @@ class _AllActivitiesScreenState extends State<AllActivitiesScreen> {
   String? _priorityFilter;
   bool _isLoading = true;
   String? _error;
+  bool _hasLoadedInitialActivities = false;
 
   @override
   void initState() {
@@ -61,12 +64,18 @@ class _AllActivitiesScreenState extends State<AllActivitiesScreen> {
       final activities = await widget.activitiesApi.fetchActivities(
         accessToken: widget.session.accessToken,
       );
-      activities.sort(
-        (first, second) => first.startsAt.compareTo(second.startsAt),
-      );
+      final activitiesById = <int, PlanifyActivity>{
+        if (!_hasLoadedInitialActivities)
+          for (final activity in widget.initialActivities)
+            activity.id: activity,
+        for (final activity in activities) activity.id: activity,
+      };
+      final mergedActivities = activitiesById.values.toList()
+        ..sort((first, second) => first.startsAt.compareTo(second.startsAt));
       if (mounted) {
         setState(() {
-          _activities = activities;
+          _activities = mergedActivities;
+          _hasLoadedInitialActivities = true;
         });
       }
     } on ActivitiesApiException catch (error) {
@@ -301,8 +310,8 @@ class _AllActivitiesScreenState extends State<AllActivitiesScreen> {
   }
 
   Future<void> _editActivity(PlanifyActivity activity) async {
-    final updated = await Navigator.of(context).push<bool>(
-      MaterialPageRoute<bool>(
+    final updated = await Navigator.of(context).push<PlanifyActivity>(
+      MaterialPageRoute<PlanifyActivity>(
         builder: (_) => ActivityCreationScreen(
           session: widget.session,
           activitiesApi: widget.activitiesApi,
@@ -310,8 +319,10 @@ class _AllActivitiesScreenState extends State<AllActivitiesScreen> {
         ),
       ),
     );
-    if (updated == true) {
-      await _loadActivities();
+    if (updated != null && mounted) {
+      setState(() {
+        _replaceActivity(updated);
+      });
     }
   }
 

@@ -27,6 +27,7 @@ class _HomeScreenState extends State<HomeScreen> {
   StreamSubscription<String>? _tokenRefreshSubscription;
   StreamSubscription<RemoteMessage>? _foregroundMessageSubscription;
   List<PlanifyActivity> _activities = [];
+  int _activitiesLoadGeneration = 0;
   bool _isLoadingActivities = true;
   String? _activitiesError;
 
@@ -57,7 +58,12 @@ class _HomeScreenState extends State<HomeScreen> {
     try {
       final messaging = FirebaseMessaging.instance;
       final settings = await messaging.requestPermission();
-      if (settings.authorizationStatus == AuthorizationStatus.denied) {
+      if (settings.authorizationStatus != AuthorizationStatus.authorized &&
+          settings.authorizationStatus != AuthorizationStatus.provisional) {
+        _showNotificationMessage(
+          'Permite las notificaciones de Planify en los ajustes del teléfono '
+          'para recibir recordatorios.',
+        );
         return;
       }
 
@@ -123,9 +129,11 @@ class _HomeScreenState extends State<HomeScreen> {
       final result = await _notificationsApi.sendTest(
         accessToken: widget.session.accessToken,
       );
-      _showNotificationMessage(
-        'Prueba enviada a ${result.sent} dispositivo(s).',
-      );
+      final message = result.failed == 0
+          ? 'Prueba enviada a ${result.sent} dispositivo(s).'
+          : 'Notificación de prueba: ${result.sent} enviada(s), '
+                '${result.failed} fallida(s).';
+      _showNotificationMessage(message);
     } on NotificationsApiException catch (error) {
       _showNotificationMessage(error.message);
     }
@@ -201,6 +209,7 @@ class _HomeScreenState extends State<HomeScreen> {
   ];
 
   Future<void> _loadActivities() async {
+    final loadGeneration = ++_activitiesLoadGeneration;
     setState(() {
       _isLoadingActivities = true;
       _activitiesError = null;
@@ -211,35 +220,19 @@ class _HomeScreenState extends State<HomeScreen> {
         accessToken: widget.session.accessToken,
       );
       final now = DateTime.now();
-      final upcomingActivities =
-          allActivities
-              .where(
-                (activity) =>
-                    !activity.isCompleted && activity.startsAt.isAfter(now),
-              )
-              .toList()
-            ..sort((first, second) {
-              final firstNotification = first.notificationAt.isBefore(now)
-                  ? first.startsAt
-                  : first.notificationAt;
-              final secondNotification = second.notificationAt.isBefore(now)
-                  ? second.startsAt
-                  : second.notificationAt;
-              return firstNotification.compareTo(secondNotification);
-            });
-      if (mounted) {
+      if (mounted && loadGeneration == _activitiesLoadGeneration) {
         setState(() {
-          _activities = upcomingActivities;
+          _activities = _upcomingActivities(allActivities, now);
         });
       }
     } on ActivitiesApiException catch (error) {
-      if (mounted) {
+      if (mounted && loadGeneration == _activitiesLoadGeneration) {
         setState(() {
           _activitiesError = error.message;
         });
       }
     } finally {
-      if (mounted) {
+      if (mounted && loadGeneration == _activitiesLoadGeneration) {
         setState(() {
           _isLoadingActivities = false;
         });
@@ -247,17 +240,52 @@ class _HomeScreenState extends State<HomeScreen> {
     }
   }
 
+  List<PlanifyActivity> _upcomingActivities(
+    Iterable<PlanifyActivity> activities,
+    DateTime now,
+  ) {
+    return activities
+        .where(
+          (activity) =>
+              !activity.isCompleted &&
+              (activity.startsAt.isAfter(now) || _isToday(activity.startsAt)),
+        )
+        .toList()
+      ..sort((first, second) {
+        final firstNotification = first.notificationAt.isBefore(now)
+            ? first.startsAt
+            : first.notificationAt;
+        final secondNotification = second.notificationAt.isBefore(now)
+            ? second.startsAt
+            : second.notificationAt;
+        return firstNotification.compareTo(secondNotification);
+      });
+  }
+
+  void _applySavedActivity(PlanifyActivity activity) {
+    _activitiesLoadGeneration++;
+    final now = DateTime.now();
+    setState(() {
+      _activities = _upcomingActivities([
+        ..._activities.where((existing) => existing.id != activity.id),
+        activity,
+      ], now);
+      _isLoadingActivities = false;
+      _activitiesError = null;
+    });
+  }
+
   Future<void> _openActivityCreation() async {
-    final created = await Navigator.of(context).push<bool>(
-      MaterialPageRoute<bool>(
+    final created = await Navigator.of(context).push<PlanifyActivity>(
+      MaterialPageRoute<PlanifyActivity>(
         builder: (_) => ActivityCreationScreen(
           session: widget.session,
           activitiesApi: _activitiesApi,
         ),
       ),
     );
-    if (created == true) {
-      await _loadActivities();
+    if (created != null && mounted) {
+      _applySavedActivity(created);
     }
   }
 
@@ -267,6 +295,7 @@ class _HomeScreenState extends State<HomeScreen> {
         builder: (_) => AllActivitiesScreen(
           session: widget.session,
           activitiesApi: _activitiesApi,
+          initialActivities: List.of(_activities),
         ),
       ),
     );
@@ -276,8 +305,8 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   Future<void> _editActivity(PlanifyActivity activity) async {
-    final updated = await Navigator.of(context).push<bool>(
-      MaterialPageRoute<bool>(
+    final updated = await Navigator.of(context).push<PlanifyActivity>(
+      MaterialPageRoute<PlanifyActivity>(
         builder: (_) => ActivityCreationScreen(
           session: widget.session,
           activitiesApi: _activitiesApi,
@@ -285,8 +314,8 @@ class _HomeScreenState extends State<HomeScreen> {
         ),
       ),
     );
-    if (updated == true) {
-      await _loadActivities();
+    if (updated != null && mounted) {
+      _applySavedActivity(updated);
     }
   }
 

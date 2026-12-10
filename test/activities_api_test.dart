@@ -163,99 +163,6 @@ void main() {
       expect(request.headers['authorization'], 'Bearer test-token');
       return http.Response('', 204);
     });
-
-    test(
-      'persists activity completion through the authenticated endpoint',
-      () async {
-        final client = MockClient((request) async {
-          expect(request.method, 'PATCH');
-          expect(
-            request.url,
-            Uri.parse('http://test.local:8000/activities/12'),
-          );
-          expect(request.headers['authorization'], 'Bearer test-token');
-          expect(jsonDecode(request.body), {'completada': true});
-          return http.Response(
-            jsonEncode({
-              'idActividad': 12,
-              'nombreActividad': 'Leer',
-              'descripcion': '',
-              'fechaActividad': '2026-11-25',
-              'horaActividad': '14:30:00',
-              'categoria': 'Estudio',
-              'prioridad': 'Media',
-              'recordatorioHabilitado': false,
-              'recordatorioMinutosAntes': null,
-              'completada': true,
-              'idUsuario': 2,
-            }),
-            200,
-          );
-        });
-        addTearDown(client.close);
-        final api = ActivitiesApi(
-          client: client,
-          baseUrl: 'http://test.local:8000',
-        );
-
-        final activity = await api.setActivityCompleted(
-          id: 12,
-          accessToken: 'test-token',
-          completed: true,
-        );
-
-        expect(activity.isCompleted, isTrue);
-      },
-    );
-
-    test(
-      'updates reminder settings without replacing other activity data',
-      () async {
-        final client = MockClient((request) async {
-          expect(request.method, 'PATCH');
-          expect(
-            request.url,
-            Uri.parse('http://test.local:8000/activities/12'),
-          );
-          expect(request.headers['authorization'], 'Bearer test-token');
-          expect(jsonDecode(request.body), {
-            'recordatorioHabilitado': true,
-            'recordatorioMinutosAntes': 15,
-          });
-          return http.Response(
-            jsonEncode({
-              'idActividad': 12,
-              'nombreActividad': 'Leer',
-              'descripcion': '',
-              'fechaActividad': '2026-11-25',
-              'horaActividad': '14:30:00',
-              'categoria': 'Estudio',
-              'prioridad': 'Media',
-              'recordatorioHabilitado': true,
-              'recordatorioMinutosAntes': 15,
-              'completada': false,
-              'idUsuario': 2,
-            }),
-            200,
-          );
-        });
-        addTearDown(client.close);
-        final api = ActivitiesApi(
-          client: client,
-          baseUrl: 'http://test.local:8000',
-        );
-
-        final activity = await api.setActivityReminderEnabled(
-          id: 12,
-          accessToken: 'test-token',
-          enabled: true,
-          minutesBefore: 15,
-        );
-
-        expect(activity.reminderEnabled, isTrue);
-        expect(activity.reminderMinutesBefore, 15);
-      },
-    );
     addTearDown(client.close);
     final api = ActivitiesApi(
       client: client,
@@ -267,6 +174,93 @@ void main() {
       completes,
     );
   });
+
+  test(
+    'persists activity completion through the authenticated endpoint',
+    () async {
+      final client = MockClient((request) async {
+        expect(request.method, 'PATCH');
+        expect(request.url, Uri.parse('http://test.local:8000/activities/12'));
+        expect(request.headers['authorization'], 'Bearer test-token');
+        expect(jsonDecode(request.body), {'completada': true});
+        return http.Response(
+          jsonEncode({
+            'idActividad': 12,
+            'nombreActividad': 'Leer',
+            'descripcion': '',
+            'fechaActividad': '2026-11-25',
+            'horaActividad': '14:30:00',
+            'categoria': 'Estudio',
+            'prioridad': 'Media',
+            'recordatorioHabilitado': false,
+            'recordatorioMinutosAntes': null,
+            'completada': true,
+            'idUsuario': 2,
+          }),
+          200,
+        );
+      });
+      addTearDown(client.close);
+      final api = ActivitiesApi(
+        client: client,
+        baseUrl: 'http://test.local:8000',
+      );
+
+      final activity = await api.setActivityCompleted(
+        id: 12,
+        accessToken: 'test-token',
+        completed: true,
+      );
+
+      expect(activity.isCompleted, isTrue);
+    },
+  );
+
+  test(
+    'updates reminder settings without replacing other activity data',
+    () async {
+      final client = MockClient((request) async {
+        expect(request.method, 'PATCH');
+        expect(request.url, Uri.parse('http://test.local:8000/activities/12'));
+        expect(request.headers['authorization'], 'Bearer test-token');
+        expect(jsonDecode(request.body), {
+          'recordatorioHabilitado': true,
+          'recordatorioMinutosAntes': 15,
+        });
+        return http.Response(
+          jsonEncode({
+            'idActividad': 12,
+            'nombreActividad': 'Leer',
+            'descripcion': '',
+            'fechaActividad': '2026-11-25',
+            'horaActividad': '14:30:00',
+            'categoria': 'Estudio',
+            'prioridad': 'Media',
+            'recordatorioHabilitado': true,
+            'recordatorioMinutosAntes': 15,
+            'completada': false,
+            'idUsuario': 2,
+          }),
+          200,
+        );
+      });
+      addTearDown(client.close);
+      final api = ActivitiesApi(
+        client: client,
+        baseUrl: 'http://test.local:8000',
+      );
+
+      final activity = await api.setActivityReminderEnabled(
+        id: 12,
+        accessToken: 'test-token',
+        enabled: true,
+        minutesBefore: 15,
+      );
+
+      expect(activity.reminderEnabled, isTrue);
+      expect(activity.reminderMinutesBefore, 15);
+    },
+  );
 
   test('explains how to restore a failed USB connection', () async {
     final client = MockClient((_) async {

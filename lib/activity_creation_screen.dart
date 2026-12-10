@@ -179,8 +179,9 @@ class _ActivityCreationScreenState extends State<ActivityCreationScreen> {
       final reminderMinutesBefore = _reminderEnabled
           ? _reminderMinutesBefore
           : null;
+      final PlanifyActivity savedActivity;
       if (_isEditing) {
-        await widget.activitiesApi.updateActivity(
+        savedActivity = await widget.activitiesApi.updateActivity(
           id: widget.activity!.id,
           accessToken: widget.session.accessToken,
           title: title,
@@ -193,7 +194,7 @@ class _ActivityCreationScreenState extends State<ActivityCreationScreen> {
           reminderMinutesBefore: reminderMinutesBefore,
         );
       } else {
-        await widget.activitiesApi.createActivity(
+        savedActivity = await widget.activitiesApi.createActivity(
           accessToken: widget.session.accessToken,
           title: title,
           description: description,
@@ -206,7 +207,7 @@ class _ActivityCreationScreenState extends State<ActivityCreationScreen> {
         );
       }
       if (mounted) {
-        Navigator.of(context).pop(true);
+        Navigator.of(context).pop(savedActivity);
       }
     } on ActivitiesApiException catch (error) {
       if (mounted) {

@@ -306,6 +306,77 @@ void main() {
     expect(find.byKey(const Key('custom-category-field')), findsOneWidget);
   });
 
+  testWidgets('newly saved activity immediately updates the home summary', (
+    tester,
+  ) async {
+    final now = DateTime.now();
+    var saved = false;
+    final activitiesApi = ActivitiesApi(
+      client: MockClient((request) async {
+        if (request.method == 'GET') {
+          return http.Response('[]', 200);
+        }
+
+        expect(request.method, 'POST');
+        final payload = jsonDecode(request.body) as Map<String, dynamic>;
+        final activity = {
+          'idActividad': 42,
+          'nombreActividad': payload['nombreActividad'],
+          'descripcion': payload['descripcion'],
+          'fechaActividad': payload['fechaActividad'],
+          'horaActividad': '${payload['horaActividad']}:00',
+          'categoria': payload['categoria'],
+          'prioridad': payload['prioridad'],
+          'recordatorioHabilitado': payload['recordatorioHabilitado'],
+          'recordatorioMinutosAntes': payload['recordatorioMinutosAntes'],
+          'completada': false,
+          'idUsuario': 1,
+        };
+        saved = true;
+        return http.Response(jsonEncode(activity), 201);
+      }),
+      baseUrl: 'http://test.local:8000',
+    );
+    addTearDown(activitiesApi.close);
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: HomeScreen(
+          session: const AuthSession(accessToken: 'test-token'),
+          activitiesApi: activitiesApi,
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('action-create-activity')));
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.byKey(const Key('activity-title-field')),
+      'Nueva actividad',
+    );
+
+    await tester.tap(find.byKey(const Key('activity-date-picker')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('${now.day}'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('OK'));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byKey(const Key('activity-time-picker')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('OK'));
+    await tester.pumpAndSettle();
+
+    final saveButton = find.byKey(const Key('save-activity-button'));
+    await tester.ensureVisible(saveButton);
+    await tester.tap(saveButton);
+    await tester.pumpAndSettle();
+
+    expect(saved, isTrue);
+    expect(find.text('Nueva actividad'), findsOneWidget);
+    expect(find.text('1 actividades'), findsOneWidget);
+  });
+
   testWidgets('opens the complete activity list from the home screen', (
     tester,
   ) async {
@@ -336,6 +407,52 @@ void main() {
     expect(find.text('Reunión de equipo'), findsOneWidget);
     expect(find.byKey(const Key('all-activity-card-19')), findsOneWidget);
     expect(find.byKey(const Key('back-from-all-activities')), findsOneWidget);
+  });
+
+  testWidgets('all activities keeps today count from the home screen', (
+    tester,
+  ) async {
+    final now = DateTime.now();
+    final date =
+        '${now.year.toString().padLeft(4, '0')}-'
+        '${now.month.toString().padLeft(2, '0')}-'
+        '${now.day.toString().padLeft(2, '0')}';
+    final time =
+        '${now.hour.toString().padLeft(2, '0')}:'
+        '${now.minute.toString().padLeft(2, '0')}';
+    final activity = {
+      ..._activityResponse(id: 22, title: 'Actividad de hoy'),
+      'fechaActividad': date,
+      'horaActividad': time,
+      'recordatorioHabilitado': false,
+    };
+    var getCount = 0;
+    final activitiesApi = ActivitiesApi(
+      client: MockClient((request) async {
+        expect(request.method, 'GET');
+        getCount++;
+        return http.Response(jsonEncode(getCount == 1 ? [activity] : []), 200);
+      }),
+      baseUrl: 'http://test.local:8000',
+    );
+    addTearDown(activitiesApi.close);
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: HomeScreen(
+          session: const AuthSession(accessToken: 'test-token'),
+          activitiesApi: activitiesApi,
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final viewAll = find.byKey(const Key('view-all-activities-summary'));
+    await tester.ensureVisible(viewAll);
+    await tester.tap(viewAll);
+    await tester.pumpAndSettle();
+
+    expect(find.text('Actividad de hoy'), findsOneWidget);
+    expect(find.text('¡Tienes 1 actividades para hoy!'), findsOneWidget);
   });
 
   testWidgets('marks an activity completed from the complete list', (
@@ -447,6 +564,45 @@ void main() {
     );
     final laterTitle = tester.getTopLeft(find.text('Notificación más tarde'));
     expect(earlierTitle.dy, lessThan(laterTitle.dy));
+  });
+
+  testWidgets('home shows and counts activities scheduled earlier today', (
+    tester,
+  ) async {
+    final now = DateTime.now();
+    final date =
+        '${now.year.toString().padLeft(4, '0')}-'
+        '${now.month.toString().padLeft(2, '0')}-'
+        '${now.day.toString().padLeft(2, '0')}';
+    final time =
+        '${now.hour.toString().padLeft(2, '0')}:'
+        '${now.minute.toString().padLeft(2, '0')}';
+    final activity = {
+      ..._activityResponse(id: 21, title: 'Actividad de hoy'),
+      'fechaActividad': date,
+      'horaActividad': time,
+      'recordatorioHabilitado': false,
+    };
+    final activitiesApi = ActivitiesApi(
+      client: MockClient(
+        (_) async => http.Response(jsonEncode([activity]), 200),
+      ),
+      baseUrl: 'http://test.local:8000',
+    );
+    addTearDown(activitiesApi.close);
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: HomeScreen(
+          session: const AuthSession(accessToken: 'test-token'),
+          activitiesApi: activitiesApi,
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Actividad de hoy'), findsOneWidget);
+    expect(find.text('1 actividades'), findsOneWidget);
   });
 
   testWidgets('activity menu opens the prefilled edit form', (tester) async {
